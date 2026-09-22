@@ -152,11 +152,7 @@ class _Handler(BaseHTTPRequestHandler):
         url = row['thumb'] if row else ''
         path = thumbs.fetch(gid, url, self.server.cookie_header) if url else None
         if not path or not os.path.isfile(path):
-            # 佔位圖：1×1 透明 GIF。缺圖不該讓版面塌掉，也不值得再往站方要一次。
-            self._send(200, 'image/gif',
-                       b'GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00'
-                       b'!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01'
-                       b'\x00\x00\x02\x02D\x01\x00;')
+            self._placeholder(has_url=bool(url))
             return
         try:
             with open(path, 'rb') as handle:
@@ -166,6 +162,31 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self._send(200, thumbs.content_type(path), data,
                    extra_headers={'Cache-Control': 'max-age=86400'})
+
+    # 1×1 透明 GIF。缺圖不該讓版面塌掉，也不值得再往站方要一次。
+    _PLACEHOLDER = (b'GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00'
+                    b'!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01'
+                    b'\x00\x00\x02\x02D\x01\x00;')
+
+    def _placeholder(self, *, has_url):
+        """回佔位圖，**一定要帶 `Cache-Control`**。
+
+        沒有標頭的話，每一次重畫都會把視窗內所有缺圖再要一次，而每一次都要排一個
+        0.5 秒的節流名額——那些名額佔住瀏覽器對 loopback 僅有的 6 條連線，
+        下一次按鈕的 `/api/decision` 只能排在後面（實測 0.13 秒變成 3.1 秒）。
+
+        壽命看「為什麼沒有圖」：沒有網址的再問幾次都一樣；停手期與
+        `COOLDOWN_SECONDS` 同一個數，停手一結束就會自己再試，不會被一次 429
+        鎖死整個視窗一整天；下載失敗多半是一時的，值得再試，但不值得每次重畫都試。
+        """
+        if not has_url:
+            max_age = 86400
+        elif thumbs.cooling_down():
+            max_age = int(thumbs.COOLDOWN_SECONDS)
+        else:
+            max_age = 600
+        self._send(200, 'image/gif', self._PLACEHOLDER,
+                   extra_headers={'Cache-Control': f'max-age={max_age}'})
 
 
 class WebUI:
