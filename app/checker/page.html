@@ -340,7 +340,9 @@ document.addEventListener("keydown", e => {
   if(!sliding) slide(dir);
 });
 
-document.getElementById("q").oninput = draw;
-document.getElementById("cat").onchange = draw;
+// 明確地不帶參數：直接綁 draw 會把 DOM 事件當成第一個參數，而 Event 是真值，
+// 於是每次改搜尋都走了「保留捲動位置」那條路，人停在第 20 排看新結果的中段。
+document.getElementById("q").oninput = () => draw();
+document.getElementById("cat").onchange = () => draw();
 load();
 </script></body></html>
