@@ -106,6 +106,7 @@ a{color:var(--accent)}
     <select id="cat"><option value="">全部分類</option></select>
     <select id="sort" title="排序">
       <option value="time">時間（新到舊）</option>
+      <option value="time_asc">時間（舊到新）</option>
       <option value="name">書名</option>
     </select>
     <select id="layout" title="版面">
@@ -184,6 +185,8 @@ const byName = new Intl.Collator("ja", {numeric: true, sensitivity: "base"});
 function sortRows(rows, key){
   if(key === "name")
     rows.sort((a, b) => byName.compare(a.title_jpn || a.title || "", b.title_jpn || b.title || ""));
+  else if(key === "time_asc")
+    rows.sort((a, b) => (a.posted || 0) - (b.posted || 0));
   else
     rows.sort((a, b) => (b.posted || 0) - (a.posted || 0));
   return rows;
@@ -376,7 +379,7 @@ document.getElementById("cat").onchange = () => draw();
 const sortSel = document.getElementById("sort");
 try{
   const savedSort = localStorage.getItem("checker_sort");
-  if(savedSort === "time" || savedSort === "name") sortSel.value = savedSort;
+  if([...sortSel.options].some(o => o.value === savedSort)) sortSel.value = savedSort;
 }catch(e){}
 sortSel.onchange = () => {
   try{ localStorage.setItem("checker_sort", sortSel.value); }catch(e){}

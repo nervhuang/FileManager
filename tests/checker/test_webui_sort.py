@@ -48,7 +48,8 @@ ROWS = [
 def test_page_has_sort_selector_with_both_keys():
     page = _page()
     assert 'id="sort"' in page
-    assert 'value="time"' in page and 'value="name"' in page
+    for key in ('time', 'time_asc', 'name'):
+        assert f'value="{key}"' in page
 
 
 def test_draw_applies_the_selected_sort():
@@ -66,6 +67,10 @@ def test_sort_change_redraws_without_passing_the_event():
 
 def test_time_sort_is_newest_first():
     assert _run_sort(ROWS, 'time') == ['a', 'c', 'b', 'd']
+
+
+def test_time_asc_sort_is_oldest_first():
+    assert _run_sort(ROWS, 'time_asc') == ['d', 'b', 'c', 'a']
 
 
 def test_name_sort_uses_displayed_title_and_numeric_order():
