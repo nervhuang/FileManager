@@ -104,6 +104,10 @@ a{color:var(--accent)}
   <div class="filters">
     <input id="q" placeholder="搜尋標題或作者…" size="26">
     <select id="cat"><option value="">全部分類</option></select>
+    <select id="sort" title="排序">
+      <option value="time">時間（新到舊）</option>
+      <option value="name">書名</option>
+    </select>
     <select id="layout" title="版面">
       <option value="single">單排</option>
       <option value="wall">縮圖牆</option>
@@ -162,6 +166,8 @@ function draw(){
     && (!cat || i.category === cat)
     && (!q || ((i.title_jpn||"")+(i.title||"")+(i.entity_name||"")).toLowerCase().includes(q)));
 
+  sortRows(rows, document.getElementById("sort").value);
+
   setShown(rows.length);
   main.innerHTML = rows.length ? rows.map(card).join("") : EMPTY;
   // 每次重畫都重量一次捲動區：分頁按鈕與分類選單是資料進來才生出來的，
@@ -170,6 +176,17 @@ function draw(){
   // 換掉整批內容之後留在第幾排毫無意義，一律回到第一排。
   main.scrollTop = 0;
   watchThumbs();
+}
+
+// 排序只在前端做：後端本來就依發布時間新到舊給，換排序不必再打一次 API。
+// 書名比的是卡片上顯示的那一個（日文標題優先），numeric 讓「第2話」排在「第10話」前面。
+const byName = new Intl.Collator("ja", {numeric: true, sensitivity: "base"});
+function sortRows(rows, key){
+  if(key === "name")
+    rows.sort((a, b) => byName.compare(a.title_jpn || a.title || "", b.title_jpn || b.title || ""));
+  else
+    rows.sort((a, b) => (b.posted || 0) - (a.posted || 0));
+  return rows;
 }
 
 function card(i){
@@ -354,5 +371,16 @@ document.addEventListener("keydown", e => {
 // 於是每次改搜尋都走了「保留捲動位置」那條路，人停在第 20 排看新結果的中段。
 document.getElementById("q").oninput = () => draw();
 document.getElementById("cat").onchange = () => draw();
+
+// 排序與版面一樣是看的人當下的偏好，記在瀏覽器就好，不進 config.ini。
+const sortSel = document.getElementById("sort");
+try{
+  const savedSort = localStorage.getItem("checker_sort");
+  if(savedSort === "time" || savedSort === "name") sortSel.value = savedSort;
+}catch(e){}
+sortSel.onchange = () => {
+  try{ localStorage.setItem("checker_sort", sortSel.value); }catch(e){}
+  draw();
+};
 load();
 </script></body></html>
