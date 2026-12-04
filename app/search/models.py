@@ -10,7 +10,7 @@ from datetime import datetime
 from PyQt5.QtCore import Qt, QSortFilterProxyModel, QMimeData, QUrl
 from PyQt5.QtGui import QStandardItem, QStandardItemModel
 
-from .results import format_size
+from .results import format_size, stale_rows
 
 
 class SearchSortProxyModel(QSortFilterProxyModel):
@@ -167,3 +167,15 @@ def populate(model, proxy, rows):
     for row in rows:
         model.appendRow(row)
     proxy.setDynamicSortFilter(True)
+
+
+def prune_missing(model, changed_dirs=None):
+    """把已不存在的列從結果模型移除；只查 changed_dirs 底下的列（SRCH-22）。
+
+    判定在 `results.stale_rows`（不依賴 Qt），這裡只負責讀出路徑與刪列。
+    """
+    items = (model.item(row, 0) for row in range(model.rowCount()))
+    paths = [item.data(SearchResultsModel.FILEPATH_ROLE) if item is not None else None
+             for item in items]
+    for row in reversed(stale_rows(paths, changed_dirs)):
+        model.removeRow(row)
