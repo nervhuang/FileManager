@@ -25,6 +25,7 @@ from .search.everything import EverythingSDK
 from .models import FileSystemSortProxyModel
 from .search import models as search_models
 from .search.models import SearchResultsModel, SearchSortProxyModel
+from .search.click_search import DeferredClickAction
 from .views import SearchListView, FileListView
 from . import columns, toolbar
 from .fileops import activate_ui, clipboard, drag_menu, rename, shell as shell_ops
@@ -388,6 +389,7 @@ class FileManager(QMainWindow):
         try:
             self.listView.doubleClicked.connect(self.on_listView_doubleClicked)
             self.listView.clicked.connect(self.on_listView_clicked)  # 添加單擊事件
+            self._click_search = DeferredClickAction(self)
             self.listView2.doubleClicked.connect(self.on_listView2_doubleClicked)
         except Exception:
             pass
@@ -431,13 +433,14 @@ class FileManager(QMainWindow):
             global_keywords = keywords
 
             if keywords:
-                ref_s = 0
-                ref_e = len(keywords)
-                search_command = '|'.join(keywords)
-                self.execute_search_command(search_command)
+                ref_s, ref_e = 0, len(keywords)
+                # 不可當下就搜：同步查詢會擋住雙擊的第二下，雙擊就變成改名（SRCH-8a）
+                self._click_search.schedule(
+                    lambda command='|'.join(keywords): self.execute_search_command(command))
 
 
     def on_listView_doubleClicked(self, index):
+        self._click_search.cancel()      # 雙擊是要開檔，取消單擊排下的搜尋（SRCH-8a）
         activate_ui.activate_paths([self.file_proxy.filePath(index)],
                                    self._navigate_to_path, self)
 
