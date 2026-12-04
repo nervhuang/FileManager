@@ -337,6 +337,31 @@ cookie 放 `runtime_root()/exhentai.txt`（與 `config.ini`、`authors.db` 同�
 - 找不到 cookie 檔就明確報錯，**不退回匿名請求**（避免以為有登入其實沒有）
 - 偵測到 sad panda（cookie 失效）立即停止整輪，提示更新檔案
 
+### 憑證失效時怎麼更新
+
+症狀：檢查顯示「登入憑證已失效（站方回了未登入頁面）」。站方對不認得的 cookie
+回 **HTTP 200、內容 0 位元組**，所以檔案格式正確也一樣會出現這個訊息。
+最常見的原因是瀏覽器重新登入過，`ipb_pass_hash` 或 `igneous` 已經換新，
+檔案裡還是舊值。
+
+1. 用瀏覽器開 `https://exhentai.org`，確認**現在**看得到圖庫
+2. `F12` → Application（Firefox 為 Storage）→ Cookies → `https://exhentai.org`
+3. 把 `ipb_member_id`、`ipb_pass_hash`、`igneous` 三個 Value **全部**重抄，
+   蓋掉 `D:\filemanager\exhentai.txt` 的舊值（只換一個常常不夠）：
+   ```
+   ipb_member_id=…
+   ipb_pass_hash=…
+   igneous=…
+   ```
+4. 存檔，重按「檢查」即可，不必重開程式（每次檢查都重新讀檔）
+
+排除：
+
+- `igneous` 的值是 `mystery`：站方沒認可這次登入。刪掉這個 cookie、重新整理
+  exhentai.org，拿到正常的十六進位值再抄
+- 瀏覽器開 exhentai.org 也是空白頁：問題在帳號端，與本程式無關。清掉 exhentai.org
+  的所有 cookie，重新登入 e-hentai.org 後再開 exhentai.org
+
 ---
 
 ## 速率控制
