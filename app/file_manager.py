@@ -25,6 +25,7 @@ from .search.everything import EverythingSDK
 from .models import FileSystemSortProxyModel
 from .search import models as search_models
 from .search.models import SearchResultsModel, SearchSortProxyModel
+from .search.results import stale_rows
 from .views import SearchListView, FileListView
 from . import columns, toolbar
 from .fileops import activate_ui, clipboard, drag_menu, rename, shell as shell_ops
@@ -91,6 +92,7 @@ class FileManager(QMainWindow):
         # 操作（貼上/移動/新增）才需要；刪除/改名/單純瀏覽或外部異動只需輕量的
         # 逐列存在性檢查，避免每次檔案異動都在 GUI 執行緒上同步重查造成卡頓。
         self._pending_full_search = False
+        self._pending_changed_dirs = set()   # 監看器回報的異動目錄，對帳只查這些（SRCH-22）
         self._right_splitter_sizes_by_orientation = {
             Qt.Orientation.Horizontal: [600, 600],
             Qt.Orientation.Vertical: [600, 600],
@@ -812,8 +814,8 @@ class FileManager(QMainWindow):
             return False
         self.refresh_mid_panel()
         # 刪除只會「移除」搜尋結果，不可能新增符合項，故一律走輕量的逐列存在性
-        # 檢查，避免重跑整個 Everything 查詢並重建模型而造成 GUI 凍結。
-        self._refresh_search_results_existence()
+        # 檢查，且只查被刪項目所在的目錄（SRCH-22）。
+        self._refresh_search_results_existence({os.path.dirname(p) for p in paths})
         return True
 
     def _delete_selected_focused_items(self):
@@ -986,20 +988,14 @@ class FileManager(QMainWindow):
             # Shell 的 rename 會送 WM_CLOSE 關掉主視窗，改走自己的 F2 流程。
             QTimer.singleShot(0, self._rename_selected_focused_item)
         elif outcome == shell_ops.INVOKED:
-            QTimer.singleShot(800, after_fn if after_fn is not None
-                              else self._refresh_search_results_existence)
+            QTimer.singleShot(800, after_fn if after_fn is not None else (
+                lambda: self._refresh_search_results_existence({os.path.dirname(p) for p in paths})))
 
-    def _refresh_search_results_existence(self):
-        """移除搜尋結果中已不存在的檔案列。"""
-        rows_to_remove = []
-        for row in range(self.search_model.rowCount()):
-            item = self.search_model.item(row, 0)
-            if item is None:
-                continue
-            filepath = item.data(Qt.UserRole + 1)
-            if filepath and not os.path.exists(filepath):
-                rows_to_remove.append(row)
-        for row in reversed(rows_to_remove):
+    def _refresh_search_results_existence(self, changed_dirs=None):
+        """移除搜尋結果中已不存在的列；只查 changed_dirs 底下的（SRCH-22）。"""
+        items = (self.search_model.item(row, 0) for row in range(self.search_model.rowCount()))
+        paths = [item.data(Qt.UserRole + 1) if item is not None else None for item in items]
+        for row in reversed(stale_rows(paths, changed_dirs)):
             self.search_model.removeRow(row)
 
     def _resolve_listview_drop_target(self, pos):
@@ -1122,16 +1118,18 @@ class FileManager(QMainWindow):
             return
         do_full_search = self._pending_full_search
         self._pending_full_search = False
+        changed_dirs, self._pending_changed_dirs = self._pending_changed_dirs, set()
         self.refresh_mid_panel()
         if do_full_search:
             # 可能新增了符合搜尋條件的檔案，需重跑查詢才能讓新項目出現。
             self.refresh_current_search_results()
         else:
-            # 刪除/改名/外部異動：只剔除已不存在的列，省去整個 Everything 重查與重建。
-            self._refresh_search_results_existence()
+            # 刪除/改名/外部異動：只剔除已不存在的列。沒收到目錄（來源不明）才全查。
+            self._refresh_search_results_existence(changed_dirs or None)
 
-    def _on_mid_dir_changed(self, _path: str):
+    def _on_mid_dir_changed(self, path: str):
         """QFileSystemWatcher 偵測到目錄內容異動（新增/刪除/改名）時自動刷新面板。"""
+        self._pending_changed_dirs.add(path)
         self._schedule_panel_refreshes((300, 400))
 
     def refresh_mid_panel(self, force=False):
